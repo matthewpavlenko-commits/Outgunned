@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tactical Operations: Urban Warfare - Multi-Zone Domination</title>
+    <style>
+        body {
+            margin: 0; padding: 0; background-color: #111; color: #fff;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; overflow: hidden; user-select: none;
+        }
+        #game-container { position: relative; width: 1024px; height: 576px; background: #000; }
+        canvas { display: block; width: 1024px; height: 576px; cursor: none; }
+        #damage-overlay {
+            position: absolute; top: 0; left: 0; width: 1024px; height: 576px;
+            box-shadow: inset 0 0 80px rgba(231, 76, 60, 0); pointer-events: none; z-index: 4; transition: all 0.1s;
+        }
+        
+        /* Enhanced Multi-Zone Scoreboard UI */
+        #scoreboard-ui {
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            display: flex; flex-direction: column; align-items: center; gap: 8px; 
+            background: rgba(15, 15, 15, 0.95); padding: 15px 35px; border-radius: 10px; 
+            border: 2px solid #333; font-family: monospace; font-size: 18px; font-weight: bold; z-index: 5;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.7);
+        }
+        .scores-row { display: flex; gap: 40px; margin-bottom: 8px; }
+        .score-red { color: #e74c3c; }
+        .score-blue { color: #3498db; }
+        
+        /* Multi-Zone Indicators */
+        .zones-row {
+            display: flex; gap: 15px; align-items: center; margin-top: 5px;
+        }
+        .zone-indicator {
+            width: 32px; height: 32px; border-radius: 50%; 
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold; border: 3px solid;
+            transition: all 0.3s ease;
+        }
+        .zone-neutral { background: #4b5563; border-color: #6b7280; color: #d1d5db; }
+        .zone-blue { background: #3498db; border-color: #2980b9; color: #fff; }
+        .zone-red { background: #e74c3c; border-color: #c0392b; color: #fff; }
+        .zone-contested { 
+            animation: contestedPulse 1s infinite alternate;
+            background: #f1c40f !important; 
+            border-color: #f39c12 !important; 
+            color: #000 !important;
+        }
+        
+        @keyframes contestedPulse {
+            0% { transform: scale(1); box-shadow: 0 0 5px #f1c40f; }
+            100% { transform: scale(1.1); box-shadow: 0 0 15px #f1c40f; }
+        }
+
+        #ammo-ui {
+            position: absolute; bottom: 20px; right: 20px; background: rgba(0,0,0,0.85);
+            padding: 10px 20px; border-radius: 4px; border: 2px solid #f1c40f;
+            font-size: 24px; font-weight: bold; font-family: monospace; color: #f1c40f; z-index: 5;
+        }
+        
+        #grenade-ui {
+            position: absolute; bottom: 70px; right: 20px; background: rgba(0,0,0,0.85);
+            padding: 8px 16px; border-radius: 4px; border: 2px solid #e67e22;
+            font-size: 16px; font-weight: bold; font-family: monospace; color: #e67e22; z-index: 5;
+        }
+        
+        #controls-hint {
+            position: absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.6);
+            padding: 8px 15px; border-radius: 5px; font-size: 12px; color: #aaa; z-index: 5; line-height: 1.4;
+        }
+        .menu-screen {
+            position: absolute; top: 0; left: 0; width: 1024px; height: 576px;
+            background: rgba(15, 15, 15, 0.98); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 10;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 32px; color: #2ecc71; text-align: center; margin-bottom: 20px; letter-spacing: 1px; line-height: 1.3; }
+        h2 { font-size: 20px; color: #f1c40f; margin-bottom: 10px; }
+        .btn {
+            background: #2ecc71; color: #fff; border: none; padding: 12px 40px; font-size: 16px;
+            font-weight: bold; border-radius: 4px; cursor: pointer; margin: 10px; transition: background 0.2s;
+        }
+        .btn:hover { background: #27ae60; }
+        .btn-secondary { background: #4b5563; }
+        .cards-wrapper { display: flex; gap: 15px; margin-bottom: 15px; }
+        .select-card {
+            background: #1f2937; border: 3px solid #374151; border-radius: 6px;
+            padding: 12px; width: 130px; text-align: center; cursor: pointer;
+        }
+        .select-card.active { border-color: #f1c40f; background: #111827; }
+        .card-red.active { border-color: #e74c3c; background: #2d1a1a; }
+        .card-blue.active { border-color: #3498db; background: #1a2436; }
+        .select-card h3 { margin: 0 0 5px 0; font-size: 15px; }
+        .select-card p { margin: 0; font-size: 11px; color: #9ca3af; }
+        #victory-text { font-size: 44px; color: #f1c40f; font-weight: bold; margin-bottom: 20px; }
+        
+        /* Respawn Screen */
+        #respawn-screen { background: rgba(139, 0, 0, 0.45); backdrop-filter: blur(4px); z-index: 9; }
+        #respawn-screen h2 { font-size: 40px; color: #ff4d4d; margin: 0; text-shadow: 0 0 10px #000; }
+        #respawn-timer { font-size: 70px; font-family: monospace; color: #fff; font-weight: bold; margin-top: 10px; }
+
+        /* ============================================
+           ESCAPE PAUSE MENU - Frosted Glass Overlay
+           ============================================ */
+
+        #escape-menu {
+            position: absolute; top: 0; left: 0;
+            width: 1024px; height: 576px;
+            background: rgba(15, 15, 15, 0.75);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 15;
+        }
+
+        #escape-menu-box {
+            background: rgba(20, 25, 35, 0.95);
+            border: 2px solid #3d4a5c;
+            border-radius: 12px;
+            padding: 40px 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            min-width: 400px;
+        }
+
+        #escape-menu-title {
+            font-size: 28px;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #8b9bb4;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(139, 155, 180, 0.3);
+        }
+
+        #escape-menu-subtitle {
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+            color: #5a6a7a;
+            letter-spacing: 2px;
+            margin-top: -15px;
+            margin-bottom: 10px;
+        }
+
+        .pause-btn {
+            width: 280px;
+            padding: 14px 30px;
+            font-size: 16px;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .pause-btn-return {
+            background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(46, 204, 113, 0.3);
+        }
+
+        .pause-btn-return:hover {
+            background: linear-gradient(135deg, #27ae60 0%, #1e8449 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(46, 204, 113, 0.4);
+        }
+
+        .pause-btn-abandon {
+            background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+            color: #fca5a5;
+            box-shadow: 0 4px 12px rgba(127, 29, 29, 0.3);
+        }
+
+        .pause-btn-abandon:hover {
+            background: linear-gradient(135deg, #991b1b 0%, #b91c1c 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(127, 29, 29, 0.5);
+        }
+
+        /* Settings Section */
+        #settings-section {
+            width: 100%;
+            padding: 20px;
+            background: rgba(30, 40, 55, 0.5);
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+
+        .settings-label {
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+            color: #8b9bb4;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .settings-row {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            width: 100%;
+        }
+
+        #sensitivity-slider {
+            flex: 1;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #2d3748;
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        #sensitivity-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #3b82f6;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4);
+            transition: all 0.15s ease;
+        }
+
+        #sensitivity-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #60a5fa;
+        }
+
+        #sensitivity-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: #3b82f6;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4);
+        }
+
+        #sensitivity-value {
+            min-width: 45px;
+            font-size: 18px;
+            font-family: monospace;
+            font-weight: bold;
+            color: #3b82f6;
+            text-align: right;
+        }
+
+        .divider {
+            height: 1px;
+            width: 100%;
+            background: linear-gradient(90deg, transparent, #3d4a5c, transparent);
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="damage-overlay"></div>
+
+        <!-- Enhanced Multi-Zone Scoreboard -->
+        <div id="scoreboard-ui" class="hidden">
+            <div class="scores-row">
+                <span class="score-blue">СИНІ: <span id="blue-score-val">0</span>/100</span>
+                <span style="color: #444">|</span>
+                <span class="score-red">ЧЕРВОНІ: <span id="red-score-val">0</span>/100</span>
+            </div>
+            
+            <!-- Multi-Zone Control Indicators -->
+            <div style="font-size: 12px; color: #aaa; margin-bottom: 5px;">TERRITORY CONTROL</div>
+            <div class="zones-row">
+                <div id="zone-alpha" class="zone-indicator zone-neutral">A</div>
+                <div id="zone-bravo" class="zone-indicator zone-neutral">B</div>
+                <div id="zone-charlie" class="zone-indicator zone-neutral">C</div>
+            </div>
+        </div>
+
+        <div id="ammo-ui" class="hidden">AMMO: 7 / 7</div>
+        <div id="grenade-ui" class="hidden">FRAG: 1 | SMOKE: 1</div>
+        <div id="controls-hint" class="hidden">
+            WASD - Рух | ЛКМ - Вогонь | R - Перезарядка<br>
+            G - Граната | F - Дим | Захопіть точки A, B, C
+        </div>
+
+        <canvas id="gameCanvas" width="1024" height="576"></canvas>
+
+        <div id="main-menu" class="menu-screen">
+            <h1>TACTICAL OPERATIONS:<br>URBAN WARFARE</h1>
+            <div style="font-size: 16px; color: #95a5a6; margin-bottom: 20px; text-align: center;">
+                Multi-Zone Domination Mode
+            </div>
+            <button class="btn" onclick="openCharacterSelect()">Вхід в систему</button>
+        </div>
+
+        <div id="char-select-menu" class="menu-screen hidden">
+            <h2>Оберіть сторону конфлікту</h2>
+            <div class="cards-wrapper">
+                <div id="team-blue" class="select-card card-blue active" onclick="selectTeam('blue')"><h3>Сині (Альфа)</h3></div>
+                <div id="team-red" class="select-card card-red" onclick="selectTeam('red')"><h3>Червоні (Браво)</h3></div>
+            </div>
+
+            <h2>Спеціалізація бійця</h2>
+            <div class="cards-wrapper">
+                <div id="card-assault" class="select-card active" onclick="selectCharacter('assault')"><h3>Штурмовик</h3><p>Швидкість рухома</p></div>
+                <div id="card-juggernaut" class="select-card" onclick="selectCharacter('juggernaut')"><h3>Джаггернаут</h3><p>Захист +50%</p></div>
+            </div>
+
+            <h2>Тактична зброя</h2>
+            <div class="cards-wrapper">
+                <div id="wpn-pistol" class="select-card active" onclick="selectWeapon('pistol')"><h3>Пістолет</h3><p>Мобільність</p></div>
+                <div id="wpn-rifle" class="select-card" onclick="selectWeapon('rifle')"><h3>Автомат</h3><p>Універсальний</p></div>
+                <div id="wpn-mg" class="select-card" onclick="selectWeapon('mg')"><h3>Кулемет</h3><p>Подавлення</p></div>
+                <div id="wpn-sniper" class="select-card" onclick="selectWeapon('sniper')"><h3>Снайперська</h3><p>Висока шкода</p></div>
+            </div>
+
+            <div>
+                <button class="btn btn-secondary" onclick="goToMainMenu()">Назад</button>
+                <button class="btn" onclick="startGame()">Почати бій</button>
+            </div>
+        </div>
+
+        <div id="respawn-screen" class="menu-screen hidden">
+            <h2>ВАС ЛІКВІДОВАНО</h2>
+            <div style="color: #eee; font-size: 14px;">Перегрупування сил через:</div>
+            <div id="respawn-timer">10</div>
+        </div>
+
+        <div id="victory-menu" class="menu-screen hidden">
+            <div id="victory-text">ПЕРЕМОГА!</div>
+            <button class="btn" onclick="goToMainMenu()">В головне меню</button>
+        </div>
+
+        <div id="pause-menu" class="menu-screen hidden">
+            <h2>Операція призупинена</h2>
+            <button class="btn" onclick="resumeGame()">Повернутись</button>
+        </div>
+
+        <!-- ESC Pause Menu - Frosted Glass Overlay -->
+        <div id="escape-menu" class="hidden">
+            <div id="escape-menu-box">
+                <div id="escape-menu-title">PAUSE / OPERATIONS</div>
+                <div id="escape-menu-subtitle">OPERATION SUSPENDED</div>
+
+                <div class="divider"></div>
+
+                <!-- Settings Section -->
+                <div id="settings-section">
+                    <label class="settings-label">MOUSE SENSITIVITY</label>
+                    <div class="settings-row">
+                        <input type="range" id="sensitivity-slider" min="0.5" max="5.0" step="0.1" value="1.5">
+                        <span id="sensitivity-value">1.5</span>
+                    </div>
+                </div>
+
+                <div class="divider"></div>
+
+                <!-- Action Buttons -->
+                <button class="pause-btn pause-btn-return" id="btn-return-game">Return to Game</button>
+                <button class="pause-btn pause-btn-abandon" id="btn-abandon-match">Abandon Match & Exit</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
